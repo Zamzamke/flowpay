@@ -11,7 +11,12 @@ export function installFakeServer(routes) {
   const adapter = async (config) => {
     const path = config.url.replace(/^\/api/, '')
     const key = `${config.method.toUpperCase()} ${path}`
-    calls.push({ key, headers: config.headers, data: config.data ? JSON.parse(config.data) : null })
+    calls.push({
+      key,
+      headers: config.headers,
+      params: config.params ?? {},
+      data: config.data ? JSON.parse(config.data) : null,
+    })
     const handler = routes[key]
     const [status, data] = handler ? handler(config) : [404, { detail: 'Not found.' }]
     const response = { status, data, headers: {}, config, statusText: String(status) }

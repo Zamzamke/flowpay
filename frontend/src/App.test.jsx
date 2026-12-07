@@ -40,7 +40,7 @@ describe('authentication flow', () => {
     await user.type(screen.getByLabelText('Password'), 'secret')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Welcome, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(calls[0].data).toEqual({ username: 'alice', password: 'secret' })
     expect(tokens.getRefresh()).toBe('R1')
   })
@@ -62,7 +62,7 @@ describe('authentication flow', () => {
     })
     tokens.set({ refresh: 'R1' })
     renderApp('/')
-    expect(await screen.findByRole('heading', { name: 'Welcome, alice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('shows field errors from registration', async () => {

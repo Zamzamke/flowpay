@@ -64,6 +64,7 @@ button {
   background: var(--color-primary);
   color: #fff;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 button:hover:not(:disabled) {
@@ -216,4 +217,276 @@ button:disabled {
   max-width: 1100px;
   margin: 0 auto;
   padding: var(--space-6) var(--space-5);
+}
+
+/* ---- Shared page pieces ------------------------------------------------ */
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.page-header h1 {
+  margin: 0;
+}
+
+.button-secondary {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  font-weight: 500;
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: var(--color-bg);
+}
+
+.panel-subtitle {
+  margin: var(--space-1) 0 var(--space-4);
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.empty-state {
+  margin: 0;
+  padding: var(--space-5) 0;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.is-refreshing {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+
+/* ---- Dashboard --------------------------------------------------------- */
+
+.month-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.month-label {
+  min-width: 9.5em;
+  text-align: center;
+  font-weight: 600;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.stat-tile {
+  padding: var(--space-4) var(--space-5);
+}
+
+.stat-label {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.stat-value {
+  margin: var(--space-1) 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.dashboard-panels {
+  display: grid;
+  /* min() lets a panel shrink below 380px on screens narrower than that. */
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* ---- Category bars (ranked horizontal bar chart) ----------------------- */
+
+.category-bars {
+  --chart-series: #257de0; /* single hue, validated against the white card */
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.category-bar-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(6em, 9em) 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  /* Tall rows give a hit target well beyond the 20px bar itself. */
+  padding: var(--space-2) 0;
+  border-radius: 4px;
+  outline: none;
+}
+
+.category-bar-row:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.category-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.category-bar-track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.category-bar-fill {
+  height: 20px;
+  min-width: 2px;
+  /* Square at the baseline, 4px rounded at the data end. */
+  border-radius: 0 4px 4px 0;
+  background: var(--chart-series);
+  transition: filter 0.1s;
+}
+
+.category-bar-row.is-active .category-bar-fill {
+  filter: brightness(1.15);
+}
+
+.category-bar-value {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 1;
+  left: 9em;
+  bottom: calc(100% - 4px);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-text);
+  color: #fff;
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart-tooltip strong {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Tables ------------------------------------------------------------ */
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-2) var(--space-2);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.data-table th {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.txn-type {
+  color: var(--color-muted);
+}
+
+.txn-description {
+  display: block;
+}
+
+.txn-category {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+@media (max-width: 560px) {
+  .hide-narrow {
+    display: none;
+  }
+}
+
+/* ---- Small screens ----------------------------------------------------- */
+
+@media (max-width: 560px) {
+  .app-header {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .app-main {
+    padding: var(--space-5) var(--space-3);
+  }
+
+  .card {
+    padding: var(--space-4);
+  }
+
+  .month-picker {
+    flex-wrap: wrap;
+  }
+
+  .month-label {
+    min-width: 8em;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding-left: var(--space-1);
+    padding-right: var(--space-1);
+  }
 }
