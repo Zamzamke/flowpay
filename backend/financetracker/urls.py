@@ -25,4 +25,5 @@ urlpatterns = [
     # JWT built-in endpoints
     path('api/auth/token/', TokenObtainPairView.as_view()),
     path('api/auth/token/refresh/', TokenRefreshView.as_view()),
+    path('api/', include('transactions.urls')),
 ]
