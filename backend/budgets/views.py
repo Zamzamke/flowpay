@@ -1,4 +1,3 @@
-import datetime
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -8,6 +7,7 @@ from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from financetracker.query_params import parse_month_param
 from transactions.models import Transaction
 
 from .models import Budget
@@ -53,22 +53,12 @@ class BudgetListCreateView(generics.ListCreateAPIView):
         queryset = Budget.objects.filter(user=self.request.user).select_related('category')
         month = self.request.query_params.get('month')
         if month:
-            first_day = self.parse_month(month)
+            first_day, last_day = parse_month_param('month', month)
             # A plain date range (not start_date__year/__month) lets the
             # database use the (user, start_date) index.
-            queryset = queryset.filter(
-                start_date__gte=first_day,
-                start_date__lte=Budget.month_end(first_day),
-            )
+            queryset = queryset.filter(start_date__gte=first_day, start_date__lte=last_day)
         return annotate_spending(queryset)
 
-    @staticmethod
-    def parse_month(value):
-        """Turn 'YYYY-MM' into the first day of that month, or raise a 400."""
-        try:
-            return datetime.datetime.strptime(value, '%Y-%m').date()
-        except ValueError:
-            raise ValidationError({'month': 'Use a valid month in the format YYYY-MM.'})
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

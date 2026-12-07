@@ -1,6 +1,7 @@
-from django.utils.dateparse import parse_date
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
+
+from financetracker.query_params import parse_date_param
 
 from .models import Transaction
 from .serializers import TransactionSerializer
@@ -45,21 +46,9 @@ class TransactionListCreateView(UserTransactionQuerysetMixin, generics.ListCreat
         for param, lookup in (('date_from', 'date__gte'), ('date_to', 'date__lte')):
             value = params.get(param)
             if value:
-                queryset = queryset.filter(**{lookup: self.parse_date_param(param, value)})
+                queryset = queryset.filter(**{lookup: parse_date_param(param, value)})
 
         return queryset
-
-    @staticmethod
-    def parse_date_param(name, value):
-        # parse_date returns None for a malformed string but raises ValueError
-        # for a well-formed impossible date such as 2026-13-01; treat both as 400.
-        try:
-            parsed = parse_date(value)
-        except ValueError:
-            parsed = None
-        if parsed is None:
-            raise ValidationError({name: 'Use a valid date in the format YYYY-MM-DD.'})
-        return parsed
 
     def perform_create(self, serializer):
         # Owner always comes from the token, never from the request body.
