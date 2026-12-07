@@ -6,7 +6,7 @@ from .models import Budget
 
 
 class BudgetSerializer(serializers.ModelSerializer):
-    """Validates a new budget and shows progress against it.
+    """Validates a budget (create or edit) and shows progress against it.
 
     `spent` and `remaining` come from database annotations added in the view
     (see budgets.views.annotate_spending), so the list needs a single query.
@@ -52,17 +52,27 @@ class BudgetSerializer(serializers.ModelSerializer):
         return category
 
     def validate(self, attrs):
-        period = attrs.get('period', Budget.PERIOD_MONTHLY)
-        start_date = attrs['start_date']
+        # On PATCH only some fields are sent; fall back to the stored values
+        # so the rules are checked against the budget as it will be saved.
+        def value(field, default=None):
+            return attrs.get(field, getattr(self.instance, field, default))
+
+        period = value('period', Budget.PERIOD_MONTHLY)
+        start_date = value('start_date')
+        category = value('category')
         if period == Budget.PERIOD_MONTHLY and start_date.day != 1:
             raise serializers.ValidationError(
                 {'start_date': 'A monthly budget must start on the first day of a month.'}
             )
 
         user = self.context['request'].user
-        if Budget.objects.filter(
-            user=user, category=attrs['category'], period=period, start_date=start_date,
-        ).exists():
+        duplicates = Budget.objects.filter(
+            user=user, category=category, period=period, start_date=start_date,
+        )
+        if self.instance is not None:
+            # Editing a budget must not count the budget itself as a duplicate.
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
             raise serializers.ValidationError(
                 {'category': 'You already have a budget for this category in this period.'}
             )

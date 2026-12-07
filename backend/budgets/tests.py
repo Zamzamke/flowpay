@@ -186,6 +186,127 @@ class BudgetAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(Budget.objects.count(), 1)
 
+    # --- retrieve / edit / delete ---------------------------------------
+
+    def detail(self, budget):
+        return reverse('budget-detail', args=[budget.pk])
+
+    def test_retrieve_own_with_spending(self):
+        budget = self.budget(amount='100.00')
+        self.spend('40.00', datetime.date(2026, 12, 3))
+        response = self.client.get(self.detail(budget))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['spent'], '40.00')
+        self.assertEqual(response.data['remaining'], '60.00')
+
+    def test_other_users_budget_is_not_found(self):
+        budget = self.budget(user=self.bob, category=self.bob_food)
+        url = self.detail(budget)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.patch(url, {'amount': '1'}, format='json').status_code,
+                         status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.put(url, {'category': self.food.pk, 'amount': '1',
+                                               'start_date': '2026-12-01'}, format='json').status_code,
+                         status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+        budget.refresh_from_db()
+        self.assertEqual(budget.amount, Decimal('300.00'))
+
+    def test_patch_amount_only(self):
+        budget = self.budget(amount='100.00')
+        self.spend('80.00', datetime.date(2026, 12, 3))
+        response = self.client.patch(self.detail(budget), {'amount': '50.00'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['amount'], '50.00')
+        self.assertEqual(response.data['remaining'], '-30.00')
+        self.assertTrue(response.data['is_over_budget'])
+
+    def test_patch_month_recalculates_end_date_and_spending(self):
+        budget = self.budget()
+        self.spend('10.00', datetime.date(2026, 12, 3))
+        self.spend('25.00', datetime.date(2027, 2, 14))
+        response = self.client.patch(self.detail(budget), {'start_date': '2027-02-01'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['end_date'], '2027-02-28')
+        self.assertEqual(response.data['spent'], '25.00')
+
+    def test_patch_category_recalculates_spending(self):
+        budget = self.budget()
+        self.spend('10.00', datetime.date(2026, 12, 3), category=self.food)
+        self.spend('700.00', datetime.date(2026, 12, 3), category=self.rent)
+        response = self.client.patch(self.detail(budget), {'category': self.rent.pk}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['category_name'], 'Rent')
+        self.assertEqual(response.data['spent'], '700.00')
+
+    def test_put_replaces_fields(self):
+        budget = self.budget()
+        data = {'category': self.rent.pk, 'amount': '1200.00', 'start_date': '2027-01-01'}
+        response = self.client.put(self.detail(budget), data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        budget.refresh_from_db()
+        self.assertEqual((budget.category, budget.amount, budget.start_date, budget.end_date),
+                         (self.rent, Decimal('1200.00'), datetime.date(2027, 1, 1),
+                          datetime.date(2027, 1, 31)))
+
+    def test_edit_validation_rules(self):
+        budget = self.budget()
+        cases = [
+            ({'amount': '0'}, 'amount'),
+            ({'start_date': '2026-12-15'}, 'start_date'),
+            ({'category': self.salary.pk}, 'category'),
+            ({'category': self.bob_food.pk}, 'category'),
+        ]
+        for data, field in cases:
+            with self.subTest(data=data):
+                response = self.client.patch(self.detail(budget), data, format='json')
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(field, response.data)
+        budget.refresh_from_db()
+        self.assertEqual((budget.amount, budget.category), (Decimal('300.00'), self.food))
+
+    def test_edit_into_existing_budget_period_rejected(self):
+        self.budget(category=self.rent)
+        budget = self.budget(category=self.food)
+        response = self.client.patch(self.detail(budget), {'category': self.rent.pk}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('category', response.data)
+
+    def test_resaving_same_values_is_not_a_duplicate(self):
+        budget = self.budget()
+        data = {'category': self.food.pk, 'amount': '300.00', 'start_date': '2026-12-01'}
+        self.assertEqual(self.client.put(self.detail(budget), data, format='json').status_code,
+                         status.HTTP_200_OK)
+
+    def test_simultaneous_conflicting_edit_returns_400_not_500(self):
+        self.budget(category=self.rent)
+        budget = self.budget(category=self.food)
+        with mock.patch.object(BudgetSerializer, 'validate', lambda self, attrs: attrs):
+            response = self.client.patch(self.detail(budget), {'category': self.rent.pk}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_read_only_fields_ignored(self):
+        budget = self.budget()
+        self.client.patch(self.detail(budget), {'end_date': '2030-01-01', 'user': self.bob.pk},
+                          format='json')
+        budget.refresh_from_db()
+        self.assertEqual((budget.end_date, budget.user), (datetime.date(2026, 12, 31), self.alice))
+
+    def test_delete_own(self):
+        budget = self.budget()
+        self.spend('10.00', datetime.date(2026, 12, 3))
+        self.assertEqual(self.client.delete(self.detail(budget)).status_code,
+                         status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Budget.objects.exists())
+        # Deleting a budget never touches transactions.
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_deleting_last_budget_frees_category_for_deletion(self):
+        budget = self.budget()
+        self.client.delete(self.detail(budget))
+        response = self.client.delete(reverse('category-detail', args=[self.food.pk]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+
     # --- related rules --------------------------------------------------
 
     def test_category_with_budget_cannot_be_deleted(self):

@@ -42,39 +42,72 @@ def annotate_spending(queryset):
     )
 
 
-class BudgetListCreateView(generics.ListCreateAPIView):
-    """GET  /api/budgets/ - own budgets with spending (optional ?month=YYYY-MM)
-    POST /api/budgets/ - create a budget
+DUPLICATE_MESSAGE = 'You already have a budget for this category in this period.'
+
+
+class UserBudgetMixin:
+    """Shared by the budget views.
+
+    - Every query is limited to the logged-in user's budgets (others: 404).
+    - Saves turn a unique-constraint clash into a 400 instead of a 500.
+    - Responses after a save are re-read with spending annotations.
     """
 
     serializer_class = BudgetSerializer
 
     def get_queryset(self):
-        queryset = Budget.objects.filter(user=self.request.user).select_related('category')
+        return annotate_spending(
+            Budget.objects.filter(user=self.request.user).select_related('category')
+        )
+
+    def save_or_400(self, serializer, **kwargs):
+        try:
+            # atomic() keeps the database usable if the write fails.
+            with transaction.atomic():
+                return serializer.save(**kwargs)
+        except IntegrityError:
+            # Two clashing requests at once (e.g. a double-click) can both pass
+            # the duplicate check in the serializer; the unique constraint then
+            # stops the second one. Report it as a normal validation error.
+            raise ValidationError({'category': DUPLICATE_MESSAGE})
+
+    def annotated_response(self, budget, status_code=status.HTTP_200_OK):
+        # Spending depends on category and dates, which a save may have
+        # changed, so re-read the budget with fresh annotations.
+        budget = self.get_queryset().get(pk=budget.pk)
+        return Response(self.get_serializer(budget).data, status=status_code)
+
+
+class BudgetListCreateView(UserBudgetMixin, generics.ListCreateAPIView):
+    """GET  /api/budgets/ - own budgets with spending (optional ?month=YYYY-MM)
+    POST /api/budgets/ - create a budget
+    """
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
         month = self.request.query_params.get('month')
         if month:
             first_day, last_day = parse_month_param('month', month)
             # A plain date range (not start_date__year/__month) lets the
             # database use the (user, start_date) index.
             queryset = queryset.filter(start_date__gte=first_day, start_date__lte=last_day)
-        return annotate_spending(queryset)
+        return queryset
 
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            # atomic() keeps the database usable if the insert fails.
-            with transaction.atomic():
-                # Owner always comes from the token, never from the request body.
-                budget = serializer.save(user=request.user)
-        except IntegrityError:
-            # Two identical requests at once (e.g. a double-click) can both pass
-            # the duplicate check in the serializer; the unique constraint then
-            # stops the second one. Report it as a normal validation error.
-            raise ValidationError(
-                {'category': 'You already have a budget for this category in this period.'}
-            )
-        # Re-read with the spending annotations so the response includes them.
-        budget = annotate_spending(Budget.objects.filter(pk=budget.pk)).select_related('category').get()
-        return Response(self.get_serializer(budget).data, status=status.HTTP_201_CREATED)
+        # Owner always comes from the token, never from the request body.
+        budget = self.save_or_400(serializer, user=request.user)
+        return self.annotated_response(budget, status.HTTP_201_CREATED)
+
+
+class BudgetDetailView(UserBudgetMixin, generics.RetrieveUpdateDestroyAPIView):
+    """GET / PUT / PATCH / DELETE /api/budgets/{id}/"""
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        budget = self.save_or_400(serializer)
+        return self.annotated_response(budget)
