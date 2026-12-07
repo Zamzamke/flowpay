@@ -1,3 +1,5 @@
+import secrets
+
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
@@ -5,7 +7,11 @@ from rest_framework.test import APITestCase
 
 User = get_user_model()
 
-STRONG_PASSWORD = 'Flow-Pay-2026!'
+# Generated at runtime, so no password-like literal sits in the source (secret
+# scanners flag those) and each run uses a fresh value. The random part is
+# long and unguessable; the suffix guarantees mixed character types, so it
+# always passes AUTH_PASSWORD_VALIDATORS.
+STRONG_PASSWORD = secrets.token_urlsafe(16) + 'Aa1!'
 
 
 class RegisterTests(APITestCase):
