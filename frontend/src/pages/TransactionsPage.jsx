@@ -1,6 +1,6 @@
 import { isCancel } from 'axios'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { listCategories } from '../api/categories'
 import {
@@ -29,6 +29,8 @@ export function TransactionsPage() {
   // null = form closed, 'new' = adding, or the transaction being edited.
   const [editing, setEditing] = useState(null)
   const [confirmingDelete, setConfirmingDelete] = useState(null)
+  // True while a delete request is running, so "Yes" can't send a second one.
+  const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [result, setResult] = useState({ key: null, status: null, data: null })
@@ -102,6 +104,7 @@ export function TransactionsPage() {
 
   async function handleDelete(txn) {
     setActionError(null)
+    setDeleting(true)
     try {
       await deleteTransaction(txn.id)
       setConfirmingDelete(null)
@@ -113,6 +116,8 @@ export function TransactionsPage() {
       }
     } catch {
       setActionError('Could not delete the transaction. Please try again.')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -121,10 +126,10 @@ export function TransactionsPage() {
       return (
         <span className="confirm-delete">
           Delete?{' '}
-          <button type="button" className="button-link danger" onClick={() => handleDelete(txn)}>
+          <button type="button" className="button-link danger" disabled={deleting} onClick={() => handleDelete(txn)}>
             Yes
           </button>{' '}
-          <button type="button" className="button-link" onClick={() => setConfirmingDelete(null)}>
+          <button type="button" className="button-link" disabled={deleting} onClick={() => setConfirmingDelete(null)}>
             No
           </button>
         </span>
@@ -210,7 +215,12 @@ export function TransactionsPage() {
                 {filtered
                   ? 'No transactions match these filters.'
                   : loadedCategories?.length === 0
-                    ? 'No transactions yet. You need at least one category before adding a transaction.'
+                    ? (
+                        <>
+                          No transactions yet. You need at least one category first:{' '}
+                          <Link to="/categories">add a category</Link>.
+                        </>
+                      )
                     : 'No transactions yet. Add your first one above.'}
               </p>
             )}

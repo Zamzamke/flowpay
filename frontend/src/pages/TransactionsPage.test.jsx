@@ -187,6 +187,39 @@ describe('TransactionsPage', () => {
     expect(screen.queryByText('December rent')).not.toBeInTheDocument()
   })
 
+  it('sends only one delete while the first is still running', async () => {
+    let finish
+    const calls = installFakeServer({
+      'GET /categories/': () => [200, CATEGORIES],
+      'GET /transactions/': () => [200, page([RENT])],
+      'DELETE /transactions/10/': () => new Promise((resolve) => { finish = () => resolve([204, null]) }),
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Delete December rent on 2026-12-01' }))
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Yes' }))
+    finish()
+    await screen.findByRole('button', { name: 'Add transaction' })
+    expect(calls.filter((c) => c.key.startsWith('DELETE'))).toHaveLength(1)
+  })
+
+  it('links to the categories page when the chosen type has no categories', async () => {
+    installFakeServer({
+      'GET /categories/': () => [200, [CATEGORIES[1]]],
+      'GET /transactions/': () => [200, page([])],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Add transaction' }))
+    const form = within(screen.getByRole('heading', { name: 'Add transaction' }).closest('form'))
+    await form.findByRole('option', { name: 'Rent' })
+    expect(form.queryByRole('link', { name: /Add an/ })).not.toBeInTheDocument()
+    await user.selectOptions(form.getByLabelText('Type'), 'income')
+    expect(form.getByRole('link', { name: 'Add an income category' })).toHaveAttribute('href', '/categories')
+  })
+
   it('goes back a page when the last row on a page is deleted', async () => {
     const calls = installFakeServer({
       'GET /categories/': () => [200, CATEGORIES],

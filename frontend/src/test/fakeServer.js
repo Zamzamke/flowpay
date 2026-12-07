@@ -6,6 +6,7 @@ import { api } from '../api/client'
 // instance and the bare axios used for token refresh go through it.
 //
 // `routes` maps "METHOD /path/" to a handler (config) => [status, data].
+// A handler may return a promise, e.g. to simulate a slow response.
 export function installFakeServer(routes) {
   const calls = []
   const adapter = async (config) => {
@@ -18,7 +19,7 @@ export function installFakeServer(routes) {
       data: config.data ? JSON.parse(config.data) : null,
     })
     const handler = routes[key]
-    const [status, data] = handler ? handler(config) : [404, { detail: 'Not found.' }]
+    const [status, data] = handler ? await handler(config) : [404, { detail: 'Not found.' }]
     const response = { status, data, headers: {}, config, statusText: String(status) }
     if (status >= 400) {
       throw new axios.AxiosError(`Request failed with status code ${status}`, String(status), config, null, response)

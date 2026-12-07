@@ -627,3 +627,80 @@ select {
   margin-top: var(--space-4);
   font-size: 0.9rem;
 }
+
+/* ---- Categories -------------------------------------------------------- */
+
+.category-form {
+  margin-bottom: var(--space-4);
+}
+
+.category-form h2 {
+  margin-bottom: var(--space-4);
+}
+
+.category-form-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* Line the button up with the inputs, under the label row. */
+.category-form-fields button {
+  margin-top: 1.6rem;
+}
+
+.category-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.category-columns h2 {
+  margin-bottom: var(--space-3);
+}
+
+.category-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.category-item {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.category-item:last-child {
+  border-bottom: none;
+}
+
+.category-item-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.category-item .field-error {
+  margin-top: var(--space-1);
+}
+
+.form-hint {
+  grid-column: 1 / -1;
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+@media (max-width: 560px) {
+  .category-form-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .category-form-fields button {
+    margin-top: 0;
+  }
+}

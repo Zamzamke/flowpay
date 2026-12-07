@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { todayISO } from '../utils/date'
 import { parseApiError } from '../utils/errors'
@@ -83,6 +84,14 @@ export function TransactionForm({ transaction, categories, onSubmit, onCancel })
             </option>
           ))}
         </SelectField>
+        {matchingCategories.length === 0 && (
+          <p className="form-hint">
+            <Link to="/categories">
+              {values.type === 'income' ? 'Add an income category' : 'Add an expense category'}
+            </Link>{' '}
+            to use this type.
+          </p>
+        )}
         <FormField
           label="Amount"
           name="amount"
