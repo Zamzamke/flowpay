@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 
 import { getDashboard } from '../api/dashboard'
 import { CategoryBars } from '../components/CategoryBars'
+import { MonthPicker } from '../components/MonthPicker'
 import { StatTile } from '../components/StatTile'
 import { TransactionList } from '../components/TransactionList'
 import { formatMoney } from '../utils/format'
-import { currentMonth, monthLabel, shiftMonth } from '../utils/month'
+import { currentMonth, monthLabel } from '../utils/month'
 
 export function DashboardPage() {
   const thisMonth = currentMonth()
@@ -41,36 +42,7 @@ export function DashboardPage() {
     <section className="dashboard">
       <div className="page-header">
         <h1>Dashboard</h1>
-        <div className="month-picker" role="group" aria-label="Period">
-          <button
-            type="button"
-            className="button-secondary"
-            onClick={() => setMonth(shiftMonth(month ?? thisMonth, -1))}
-            aria-label="Previous month"
-          >
-            ‹
-          </button>
-          <span className="month-label" aria-live="polite">
-            {periodLabel}
-          </span>
-          <button
-            type="button"
-            className="button-secondary"
-            onClick={() => setMonth(shiftMonth(month, 1))}
-            disabled={!month || month >= thisMonth}
-            aria-label="Next month"
-          >
-            ›
-          </button>
-          <button
-            type="button"
-            className="button-secondary"
-            aria-pressed={month === null}
-            onClick={() => setMonth(month === null ? thisMonth : null)}
-          >
-            {month === null ? 'This month' : 'All time'}
-          </button>
-        </div>
+        <MonthPicker month={month} onChange={setMonth} maxMonth={thisMonth} allowAllTime />
       </div>
 
       {status === 'error' && (

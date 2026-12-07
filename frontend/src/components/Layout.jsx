@@ -22,6 +22,7 @@ export function Layout() {
             Dashboard
           </NavLink>
           <NavLink to="/transactions">Transactions</NavLink>
+          <NavLink to="/budgets">Budgets</NavLink>
           <NavLink to="/categories">Categories</NavLink>
         </nav>
         <div className="app-user">
