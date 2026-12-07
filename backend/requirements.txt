@@ -1,0 +1,10 @@
+Django
+djangorestframework
+djangorestframework-simplejwt
+mysqlclient
+django-cors-headers
+drf-spectacular
+python-decouple
+Pillow
+gunicorn
+whitenoise
