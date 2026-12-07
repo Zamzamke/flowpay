@@ -5,7 +5,9 @@ import { formatDate, formatMoney } from '../utils/format'
 // the Type column carry the meaning, not colour alone. On narrow screens the
 // Type column is hidden (the sign already says it), and the wrapper scrolls
 // sideways rather than widening the page if space is still short.
-export function TransactionList({ transactions }) {
+//
+// renderActions(txn), if given, adds a last column (e.g. Edit / Delete).
+export function TransactionList({ transactions, renderActions }) {
   return (
     <div className="table-scroll">
       <table className="data-table">
@@ -19,6 +21,11 @@ export function TransactionList({ transactions }) {
             <th scope="col" className="numeric">
               Amount
             </th>
+            {renderActions && (
+              <th scope="col">
+                <span className="visually-hidden">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -34,6 +41,7 @@ export function TransactionList({ transactions }) {
                 {txn.type === 'income' ? '+' : '−'}
                 {formatMoney(txn.amount)}
               </td>
+              {renderActions && <td className="row-actions">{renderActions(txn)}</td>}
             </tr>
           ))}
         </tbody>
