@@ -1,5 +1,6 @@
 import datetime
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -9,6 +10,7 @@ from rest_framework.test import APITestCase
 from transactions.models import Transaction
 
 from .models import Category
+from .serializers import CategorySerializer
 
 User = get_user_model()
 
@@ -63,6 +65,13 @@ class CategoryAPITests(APITestCase):
         response = self.create(name='  FOOD ')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('name', response.data)
+        self.assertEqual(Category.objects.count(), 1)
+
+    def test_simultaneous_duplicate_returns_400_not_500(self):
+        self.create(name='Food')
+        with mock.patch.object(CategorySerializer, 'validate', lambda self, attrs: attrs):
+            response = self.create(name='Food')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(Category.objects.count(), 1)
 
     def test_same_name_allowed_for_other_type(self):

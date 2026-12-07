@@ -1,4 +1,6 @@
+from django.db import IntegrityError, transaction
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from .models import Category
@@ -34,21 +36,27 @@ class CategoryListCreateView(UserCategoryQuerysetMixin, generics.ListCreateAPIVi
         return queryset
 
     def perform_create(self, serializer):
-        # Owner always comes from the token, never from the request body.
-        serializer.save(user=self.request.user)
+        try:
+            with transaction.atomic():
+                # Owner always comes from the token, never from the request body.
+                serializer.save(user=self.request.user)
+        except IntegrityError:
+            # Same request sent twice at once: the unique constraint catches
+            # what the serializer's duplicate check could not.
+            raise ValidationError({'name': 'You already have a category with this name and type.'})
 
 
 class CategoryDestroyView(UserCategoryQuerysetMixin, generics.DestroyAPIView):
-    """DELETE /api/categories/{id}/ - delete a category with no transactions."""
+    """DELETE /api/categories/{id}/ - delete a category not used by transactions or budgets."""
 
     serializer_class = CategorySerializer
 
     def destroy(self, request, *args, **kwargs):
         category = self.get_object()
-        if category.transactions.exists():
+        if category.transactions.exists() or category.budgets.exists():
             return Response(
-                {'detail': 'This category has transactions and cannot be deleted. '
-                           'Reassign or delete those transactions first.'},
+                {'detail': 'This category is used by transactions or budgets and cannot '
+                           'be deleted. Reassign or delete those first.'},
                 status=status.HTTP_409_CONFLICT,
             )
         category.delete()
