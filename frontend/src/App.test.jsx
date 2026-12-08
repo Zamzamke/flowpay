@@ -23,18 +23,84 @@ function renderApp(path = '/') {
 describe('authentication flow', () => {
   beforeEach(() => tokens.clear())
 
-  it('sends anonymous visitors to the login page', async () => {
-    installFakeServer({})
+  it('shows the public landing page at / without logging in', async () => {
+    const calls = installFakeServer({})
     renderApp('/')
+    expect(
+      await screen.findByRole('heading', { name: 'See where your money goes. Decide where it goes next.' }),
+    ).toBeInTheDocument()
+    // No stored session, so no API call is needed to show it.
+    expect(calls).toHaveLength(0)
+  })
+
+  it('sends anonymous visitors from the dashboard to the login page', async () => {
+    installFakeServer({})
+    renderApp('/dashboard')
     expect(await screen.findByRole('heading', { name: 'Log in to FlowPay' })).toBeInTheDocument()
   })
 
-  it('logs in and shows the dashboard', async () => {
+  it('keeps every app page protected', async () => {
+    for (const path of ['/transactions', '/categories', '/budgets', '/goals']) {
+      installFakeServer({})
+      const { unmount } = renderApp(path)
+      expect(await screen.findByRole('heading', { name: 'Log in to FlowPay' })).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('goes from the landing page to registration and login', async () => {
+    installFakeServer({})
+    renderApp('/')
+    const user = userEvent.setup()
+    await user.click((await screen.findAllByRole('link', { name: 'Get started' }))[0])
+    expect(await screen.findByRole('button', { name: 'Create account' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'FlowPay home' }))
+    await user.click((await screen.findAllByRole('link', { name: 'Log in' }))[0])
+    expect(await screen.findByRole('heading', { name: 'Log in to FlowPay' })).toBeInTheDocument()
+  })
+
+  it('lands on the dashboard after logging in from the login page', async () => {
+    installFakeServer({
+      'POST /auth/token/': () => [200, { access: 'A1', refresh: 'R1' }],
+      'GET /auth/profile/': () => [200, PROFILE],
+    })
+    renderApp('/login')
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Username'), 'alice')
+    await user.type(screen.getByLabelText('Password'), 'secret')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('offers logged-in users their dashboard on the landing page', async () => {
+    installFakeServer({
+      'POST /auth/token/refresh/': () => [200, { access: 'A2', refresh: 'R2' }],
+      'GET /auth/profile/': () => [200, PROFILE],
+    })
+    tokens.set({ refresh: 'R1' })
+    renderApp('/')
+    const user = userEvent.setup()
+    await user.click((await screen.findAllByRole('link', { name: 'Open dashboard' }))[0])
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('sends logged-in users away from the login page to the dashboard', async () => {
+    installFakeServer({
+      'POST /auth/token/refresh/': () => [200, { access: 'A2', refresh: 'R2' }],
+      'GET /auth/profile/': () => [200, PROFILE],
+    })
+    tokens.set({ refresh: 'R1' })
+    renderApp('/login')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('logs in and returns to the protected page that was asked for', async () => {
     const calls = installFakeServer({
       'POST /auth/token/': () => [200, { access: 'A1', refresh: 'R1' }],
       'GET /auth/profile/': () => [200, PROFILE],
     })
-    renderApp('/')
+    renderApp('/dashboard')
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Username'), 'alice')
     await user.type(screen.getByLabelText('Password'), 'secret')
@@ -61,7 +127,7 @@ describe('authentication flow', () => {
       'GET /auth/profile/': () => [200, PROFILE],
     })
     tokens.set({ refresh: 'R1' })
-    renderApp('/')
+    renderApp('/dashboard')
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
@@ -102,7 +168,7 @@ describe('authentication flow', () => {
       'POST /auth/logout/': () => [200, {}],
     })
     tokens.set({ refresh: 'R1' })
-    renderApp('/')
+    renderApp('/dashboard')
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Log out' }))
 

@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/useAuth'
+import { Logo } from './Logo'
 
 export function Layout() {
   const { user, logout } = useAuth()
@@ -14,11 +15,11 @@ export function Layout() {
   return (
     <div className="app">
       <header className="app-header">
-        <NavLink to="/" className="brand">
-          FlowPay
+        <NavLink to="/dashboard" className="brand" aria-label="FlowPay dashboard">
+          <Logo size={26} />
         </NavLink>
         <nav className="app-nav">
-          <NavLink to="/" end>
+          <NavLink to="/dashboard">
             Dashboard
           </NavLink>
           <NavLink to="/transactions">Transactions</NavLink>
