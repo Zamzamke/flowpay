@@ -1,8 +1,148 @@
+# FlowPay
+
 Flowpay is a finance management system that helps users manage their personal finances by tracking income, expenses, savings goals and spending patterns. The system allows users to record financial transactions, categorize expenses, analyze spending habits through visual reports and monitor progress toward financial goals.
 
 The application is built using a Django REST Framework backend that exposes secure API endpoints for financial data management, a MySQL relational database for structured storage and a React frontend that provides an interactive and responsive user interface.
 
 The goal of this project is to provide individuals with better financial visibility and decision making tools while demonstrating modern full stack development practices including API design, authentication, database modeling and frontend state management.
 
-Tech stack used:
-Python, Django REST Framework, MySQL, React, REST APIs, JWT Authentication.
+**Tech stack:** Python, Django REST Framework, MySQL, React, REST APIs, JWT authentication.
+
+[![CI](https://github.com/Zamzamke/flowpay/actions/workflows/ci.yml/badge.svg)](https://github.com/Zamzamke/flowpay/actions/workflows/ci.yml)
+
+## What it does
+
+- **Accounts:** register and log in with a username; JWT access and refresh tokens.
+- **Categories:** your own income and expense categories.
+- **Transactions:** income and expenses with filters by type, category and date.
+- **Budgets:** monthly spending limits per expense category, with progress.
+- **Savings goals:** targets with deposits and withdrawals, and progress towards each.
+- **Dashboard:** income, expenses and net for a month or all time, plus spending by category.
+
+Every user sees only their own data.
+
+## Project layout
+
+```
+backend/    Django project (financetracker/) and one app per feature:
+            users, categories, transactions, budgets, goals, dashboard
+frontend/   React app (Vite); see frontend/README.md
+.github/    CI workflow: backend tests on MySQL, frontend lint, tests and build
+```
+
+## Requirements
+
+- **Python 3.12 or newer**: Django 6 needs it. CI uses 3.13.
+- **MySQL 8**: CI uses 8.4.
+- **Node.js 20.19+ or 22.12+**: Vite 8 needs it. CI uses 22.
+- **Build tools for `mysqlclient`**, the MySQL driver for Python:
+  - **Ubuntu/Debian:** `sudo apt install python3-dev default-libmysqlclient-dev build-essential pkg-config`
+  - **macOS:** `brew install mysql-client pkg-config`. If `pip` can't find MySQL, set `PKG_CONFIG_PATH` to the path that `brew info mysql-client` prints.
+  - **Windows:** usually nothing extra, because `pip` installs a prebuilt package.
+
+## Setup
+
+### 1. Create the database
+
+In the MySQL shell (`mysql -u root -p`):
+
+```sql
+CREATE DATABASE flowpay CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'flowpay_user'@'localhost' IDENTIFIED BY 'choose-a-strong-password';
+GRANT ALL PRIVILEGES ON flowpay.* TO 'flowpay_user'@'localhost';
+-- Lets the test runner create and drop its own test_flowpay database:
+GRANT ALL PRIVILEGES ON test_flowpay.* TO 'flowpay_user'@'localhost';
+```
+
+### 2. Configure the backend
+
+```bash
+cd backend
+cp .env.example .env
+```
+
+Edit `.env`:
+
+- **`SECRET_KEY`:** generate one and paste it in:
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(50))"
+  ```
+- **`DB_PASSWORD`:** the password you chose in step 1. Change `DB_NAME`, `DB_USER`, `DB_HOST` or `DB_PORT` only if yours differ.
+- **`DEBUG=True`:** for local development only.
+
+`.env` holds secrets and is ignored by git. Never commit it.
+
+### 3. Install and run the backend
+
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate      # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser   # optional: for the admin at /admin/
+python manage.py runserver
+```
+
+The API is now at http://127.0.0.1:8000/api/.
+
+### 4. Install and run the frontend
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and register an account.
+
+In development, the Vite server forwards `/api` requests to Django on port 8000, so no CORS setup is needed. To call the API from another origin, add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`.
+
+## Running the checks
+
+These are the same checks CI runs on every pull request and every push to `main`.
+
+**Backend:**
+
+```bash
+cd backend
+python manage.py test
+python manage.py makemigrations --check --dry-run   # fails if a migration is missing
+```
+
+**Frontend:**
+
+```bash
+cd frontend
+npm run lint
+npm test
+npm run build
+```
+
+## API overview
+
+All endpoints are under `/api/`. Everything except register, token and token refresh needs an `Authorization: Bearer <access token>` header.
+
+| Endpoint | Methods | Purpose |
+|---|---|---|
+| `auth/register/` | POST | Create an account |
+| `auth/token/` | POST | Log in with username and password; returns access and refresh tokens |
+| `auth/token/refresh/` | POST | Get a new access token (the refresh token is rotated) |
+| `auth/logout/` | POST | Blacklist a refresh token |
+| `auth/profile/` | GET, PATCH | The logged-in user |
+| `categories/`, `categories/{id}/` | GET, POST, DELETE | Categories. A category in use can't be deleted (409). |
+| `transactions/`, `transactions/{id}/` | GET, POST, PUT, PATCH, DELETE | Transactions. Filters: `type`, `category`, `date_from`, `date_to`. |
+| `budgets/`, `budgets/{id}/` | GET, POST, PUT, PATCH, DELETE | Monthly budgets with spending. Filter: `month=YYYY-MM`. |
+| `goals/`, `goals/{id}/` | GET, POST, PUT, PATCH, DELETE | Savings goals with progress. Filter: `status=active\|completed`. |
+| `goals/{id}/contributions/` | GET, POST | A goal's deposits and withdrawals |
+| `goals/{id}/contributions/{id}/` | DELETE | Remove a deposit or withdrawal |
+| `dashboard/` | GET | Totals and spending by category. Filter: `month=YYYY-MM`. |
+
+## Troubleshooting
+
+- **`SECRET_KEY is not set`:** `backend/.env` is missing, or its `SECRET_KEY` line is empty.
+- **`Access denied for user 'flowpay_user'`:** check `DB_USER` and `DB_PASSWORD` in `.env`. If MySQL treats `127.0.0.1` differently from `localhost`, either set `DB_HOST=localhost` or create the user for `'127.0.0.1'` too.
+- **`pip install` fails on `mysqlclient`:** the build tools listed under Requirements are missing.
+- **The frontend shows "Cannot reach the server":** the Django server isn't running on port 8000.
