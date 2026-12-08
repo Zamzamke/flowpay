@@ -20,14 +20,14 @@ export function ProtectedRoute() {
   return <Outlet />
 }
 
-// The opposite: login and register pages send logged-in users to the app.
+// The opposite: login and register pages send logged-in users to their dashboard.
 export function GuestRoute() {
   const { status } = useAuth()
   if (status === 'loading') {
     return <p className="page-status">Loading…</p>
   }
   if (status === 'authenticated') {
-    return <Navigate to="/" replace />
+    return <Navigate to="/dashboard" replace />
   }
   return <Outlet />
 }

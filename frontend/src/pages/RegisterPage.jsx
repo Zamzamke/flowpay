@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/useAuth'
 import { FormField } from '../components/FormField'
+import { Logo } from '../components/Logo'
 import { parseApiError } from '../utils/errors'
 
 const EMPTY = { username: '', email: '', password: '', confirmPassword: '' }
@@ -29,7 +30,7 @@ export function RegisterPage() {
     setErrors({ form: null, fields: {} })
     try {
       await register({ username: form.username, email: form.email, password: form.password })
-      navigate('/', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (err) {
       setErrors(parseApiError(err, 'Could not create your account. Please try again.'))
       setSubmitting(false)
@@ -39,6 +40,9 @@ export function RegisterPage() {
   const { fields } = errors
   return (
     <div className="auth-page">
+      <Link to="/" className="auth-home" aria-label="FlowPay home">
+        <Logo />
+      </Link>
       <form className="card auth-card" onSubmit={handleSubmit} noValidate>
         <h1>Create your account</h1>
         {errors.form && (
