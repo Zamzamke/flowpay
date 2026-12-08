@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'categories',
     'dashboard',
     'budgets',
+    'goals',
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
