@@ -141,7 +141,7 @@ class GoalContributionListCreateView(GoalContributionMixin, generics.ListCreateA
                 if data['amount'] > available:
                     # A list, like the serializer's own field errors.
                     raise ValidationError(
-                        {'amount': [f'You can withdraw at most {available:.2f} from this goal.']}
+                        {'amount': [f'You can withdraw at most {available:,.2f} from this goal.']}
                     )
             serializer.save(goal=goal)
         return Response(serializer.data, status=status.HTTP_201_CREATED)

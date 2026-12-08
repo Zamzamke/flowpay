@@ -274,6 +274,11 @@ class ContributionAPITests(APITestCase):
         self.assertEqual(response.data['amount'], ['You can withdraw at most 70.00 from this goal.'])
         self.assertEqual(GoalContribution.objects.count(), 2)
 
+    def test_withdrawal_limit_uses_thousands_separator(self, _today):
+        self.add('1500')
+        response = self.post(kind='withdrawal', amount='2000')
+        self.assertEqual(response.data['amount'], ['You can withdraw at most 1,500.00 from this goal.'])
+
     def test_cannot_add_to_another_users_goal(self, _today):
         self.assertEqual(self.post(goal=self.bob_goal).status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(GoalContribution.objects.exists())
