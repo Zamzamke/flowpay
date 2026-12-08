@@ -60,9 +60,18 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
-      # mysqlclient compiles against the MySQL client library.
-      - name: Install MySQL client library
-        run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
+      # mysqlclient compiles against the MySQL client library. GitHub's
+      # Ubuntu image already has it; installing over it also upgrades the
+      # image's own mysql-server package, whose setup then fails. So install
+      # only if missing, and never upgrade what is already there.
+      - name: Install MySQL client library (if missing)
+        run: |
+          if dpkg -s libmysqlclient-dev pkg-config >/dev/null 2>&1; then
+            echo "Already installed."
+          else
+            sudo apt-get update
+            sudo apt-get install -y --no-upgrade libmysqlclient-dev pkg-config
+          fi
 
       - name: Install dependencies
         run: pip install -r requirements.txt
