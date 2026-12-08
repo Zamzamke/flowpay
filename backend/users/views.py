@@ -1,25 +1,25 @@
-from django.shortcuts import render
-from rest_framework import generics, permissions
 from django.contrib.auth import get_user_model
-from rest_framework.response import Response
-from .serializers import RegisterSerializer
+from rest_framework import generics, permissions
+
+from .serializers import RegisterSerializer, UserSerializer
 
 User = get_user_model()
 
-# REGISTER
+
 class RegisterView(generics.CreateAPIView):
+    """POST /api/auth/register/ - create a new account."""
+
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
+    # Anyone may register; every other endpoint requires a token by default.
+    permission_classes = [permissions.AllowAny]
 
 
-# PROFILE (protected route)
 class ProfileView(generics.RetrieveAPIView):
-    permission_classes = [permissions.IsAuthenticated]
+    """GET /api/auth/profile/ - the logged-in user's own profile."""
 
-    def get(self, request):
-        user = request.user
-        return Response({
-            "id": user.id,
-            "username": user.username,
-            "email": user.email
-        })
+    serializer_class = UserSerializer
+
+    def get_object(self):
+        # Always the requesting user, so there is no ID to tamper with.
+        return self.request.user

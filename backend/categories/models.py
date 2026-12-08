@@ -19,6 +19,7 @@ class Category(models.Model):
 
     class Meta:
         verbose_name_plural = "categories"
+        ordering = ["type", "name"]
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "name", "type"],
