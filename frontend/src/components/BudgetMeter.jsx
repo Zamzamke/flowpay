@@ -29,9 +29,9 @@ export function BudgetMeter({ budget }) {
     : `${formatMoney(budget.remaining)} left`
 
   return (
-    <div className={`budget-meter is-${status}`}>
+    <div className={`meter is-${status}`}>
       <div
-        className="budget-meter-track"
+        className="meter-track"
         role="meter"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -39,14 +39,14 @@ export function BudgetMeter({ budget }) {
         aria-valuetext={`${percent}% used. ${remainingText}.`}
         aria-label={`${budget.category_name} budget`}
       >
-        <div className="budget-meter-fill" style={{ width: `${width}%` }} />
+        <div className="meter-fill" style={{ width: `${width}%` }} />
       </div>
-      <div className="budget-meter-figures">
+      <div className="meter-figures">
         <span>
           <strong>{formatMoney(budget.spent)}</strong> of {formatMoney(budget.amount)}
         </span>
-        <span className="budget-status">
-          <span className="budget-status-icon" aria-hidden="true">
+        <span className="meter-status">
+          <span className="meter-status-icon" aria-hidden="true">
             {icon}
           </span>
           {label} · {remainingText}

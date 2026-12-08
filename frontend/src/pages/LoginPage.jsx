@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/useAuth'
 import { FormField } from '../components/FormField'
+import { Logo } from '../components/Logo'
 import { parseApiError } from '../utils/errors'
 
 export function LoginPage() {
@@ -24,7 +25,7 @@ export function LoginPage() {
     try {
       await login(form.username, form.password)
       // Go back to the page that sent the user here, or the dashboard.
-      navigate(location.state?.from?.pathname || '/', { replace: true })
+      navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
     } catch (err) {
       // 401 means wrong username or password; show one generic message so
       // the form doesn't reveal which of the two was wrong.
@@ -39,6 +40,9 @@ export function LoginPage() {
 
   return (
     <div className="auth-page">
+      <Link to="/" className="auth-home" aria-label="FlowPay home">
+        <Logo />
+      </Link>
       <form className="card auth-card" onSubmit={handleSubmit} noValidate>
         <h1>Log in to FlowPay</h1>
         {error && (
