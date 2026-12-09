@@ -1,0 +1,2 @@
+# Deployment secrets (see .env.deploy.example). Never commit.
+.env
