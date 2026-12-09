@@ -169,10 +169,12 @@ jobs:
           check 200 /dashboard                  # React route: falls back to index.html
           grep -q '<div id="root">' /tmp/body
           check 401 /api/categories/            # the API needs a login
+          # A random password for the throwaway smoke-test user.
+          pw=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
           check 201 /api/auth/register/ -H 'Content-Type: application/json' \
-            -d '{"username":"smoketest","email":"smoke@example.com","password":"Sm0ke-test-Passw0rd!"}'
+            -d "{\"username\":\"smoketest\",\"email\":\"smoke@example.com\",\"password\":\"$pw\"}"
           check 200 /api/auth/token/ -H 'Content-Type: application/json' \
-            -d '{"username":"smoketest","password":"Sm0ke-test-Passw0rd!"}'
+            -d "{\"username\":\"smoketest\",\"password\":\"$pw\"}"
           token=$(python3 -c "import json; print(json.load(open('/tmp/body'))['access'])")
           check 200 /api/dashboard/ -H "Authorization: Bearer $token"
           check 200 /static/admin/css/base.css  # admin styles served by WhiteNoise
