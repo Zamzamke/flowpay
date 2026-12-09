@@ -140,6 +140,82 @@ All endpoints are under `/api/`. Everything except register, token and token ref
 | `goals/{id}/contributions/{id}/` | DELETE | Remove a deposit or withdrawal |
 | `dashboard/` | GET | Totals and spending by category. Filter: `month=YYYY-MM`. |
 
+## Deployment
+
+FlowPay ships as three Docker containers, defined in `docker-compose.yml`:
+
+| Service | What it runs | Reachable from outside |
+|---|---|---|
+| `web` | Caddy: serves the built React app, forwards `/api`, `/admin` and `/static` to Django, and handles HTTPS | Yes, ports 80 and 443 |
+| `backend` | Django on gunicorn. Applies migrations on start. | No |
+| `db` | MySQL 8.4, data kept in the `db-data` volume | No |
+
+You need a Linux server with Docker and the Compose plugin, and a domain whose DNS points at the server. Ports 80 and 443 must be open.
+
+**1. Get the code and configure it**
+
+```bash
+git clone https://github.com/zamzamke/flowpay.git
+```
+
+```bash
+cd flowpay
+```
+
+```bash
+cp .env.deploy.example .env
+```
+
+Edit `.env`: put your domain in `SITE_ADDRESS`, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, and generate `SECRET_KEY`, `DB_PASSWORD` and `MYSQL_ROOT_PASSWORD` (a different value for each):
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(50))"
+```
+
+`.env` is ignored by git. Keep it only on the server.
+
+**2. Start it**
+
+```bash
+docker compose up -d --build
+```
+
+The first start takes a few minutes: the images are built, MySQL initialises, Django creates its tables, and Caddy fetches an HTTPS certificate. Then open `https://your-domain`.
+
+**3. Create an admin account (optional)**
+
+```bash
+docker compose exec backend python manage.py createsuperuser
+```
+
+**Updating**
+
+```bash
+git pull
+```
+
+```bash
+docker compose up -d --build
+```
+
+New migrations run automatically when the backend starts. Your data stays in the `db-data` volume.
+
+**Logs**
+
+```bash
+docker compose logs -f backend
+```
+
+**Backups.** The database lives in a Docker volume on the server. Back it up regularly, for example:
+
+```bash
+docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" flowpay' > flowpay-backup.sql
+```
+
+Do not run `docker compose down -v`: `-v` deletes the volumes, including the database.
+
+**Trying it locally without a domain:** set `SITE_ADDRESS=:80`, `ALLOWED_HOSTS=localhost`, `CSRF_TRUSTED_ORIGINS=http://localhost` and `USE_HTTPS=False`, then open `http://localhost`. CI runs the stack this way on every pull request.
+
 ## Troubleshooting
 
 - **`SECRET_KEY is not set`:** `backend/.env` is missing, or its `SECRET_KEY` line is empty.

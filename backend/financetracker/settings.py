@@ -65,6 +65,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Serves the admin's CSS and JS in production (collected by collectstatic).
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     # Must come before CommonMiddleware so CORS headers are added to every response.
     'corsheaders.middleware.CorsMiddleware',
@@ -152,6 +154,12 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+# collectstatic copies every app's static files here; WhiteNoise serves them.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+}
 
 AUTH_USER_MODEL = 'users.User'
 
@@ -181,3 +189,25 @@ SIMPLE_JWT = {
 
 # Browser origins (the React app) allowed to call the API.
 CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS')
+
+# ---- Production behind HTTPS -------------------------------------------------
+# In the Docker deployment, Caddy terminates HTTPS and forwards requests to
+# Django over the private Docker network. USE_HTTPS=True tells Django that:
+# - trust Caddy's X-Forwarded-Proto header to know the original request was
+#   HTTPS (safe only because Django is not reachable except through Caddy);
+# - send the admin's session and CSRF cookies over HTTPS only.
+# Caddy itself redirects HTTP to HTTPS and sets the HSTS header.
+USE_HTTPS = os.getenv('USE_HTTPS', 'False').lower() in ('true', '1', 'yes')
+if USE_HTTPS:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # `check --deploy` asks for these two; Caddy does both, for every path.
+    SILENCED_SYSTEM_CHECKS = [
+        'security.W004',  # HSTS: Caddy sets Strict-Transport-Security
+        'security.W008',  # HTTPS redirect: Caddy redirects HTTP to HTTPS
+    ]
+
+# Full origins (e.g. https://flowpay.example.com) trusted for the admin's
+# CSRF check when they differ from the request's own host.
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
