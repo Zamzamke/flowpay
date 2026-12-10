@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers and on Linux servers: always check
+# them out with Unix line endings, even on Windows. With Windows line endings
+# the first line reads "#!/bin/sh\r" and the script fails to start.
+*.sh text eol=lf

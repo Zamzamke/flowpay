@@ -6,10 +6,24 @@
 # Only Caddy is reachable from outside (ports 80 and 443). MySQL and Django
 # sit on Docker's private network.
 
+# A fixed project name, so the volumes (and the database in db-data) keep the
+# same names whatever folder this file is in. Without it, a clone in a folder
+# with another name would start with a new, empty database.
+name: flowpay
+
+# Docker keeps container logs forever by default, which eventually fills the
+# disk. Keep at most 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: mysql:8.4
     restart: unless-stopped
+    logging: *logging
     environment:
       MYSQL_DATABASE: ${DB_NAME:-flowpay}
       MYSQL_USER: ${DB_USER:-flowpay}
@@ -17,6 +31,8 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
     volumes:
       # The data lives in a named volume, so it survives rebuilds and restarts.
+      # The two passwords above only take effect when this volume is first
+      # created: see "Changing a database password" in the README.
       - db-data:/var/lib/mysql
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
@@ -27,6 +43,7 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
+    logging: *logging
     environment:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       DEBUG: "False"
@@ -46,6 +63,7 @@ services:
   web:
     build: ./frontend
     restart: unless-stopped
+    logging: *logging
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
     ports:

@@ -27,7 +27,9 @@ Every user sees only their own data.
 backend/    Django project (financetracker/) and one app per feature:
             users, categories, transactions, budgets, goals, dashboard
 frontend/   React app (Vite); see frontend/README.md
-.github/    CI workflow: backend tests on MySQL, frontend lint, tests and build
+scripts/    backup-db.sh: database backup for the Docker deployment
+.github/    CI workflow: backend tests on MySQL, frontend lint, tests and
+            build, and a build and smoke test of the Docker stack
 ```
 
 ## Requirements
@@ -127,8 +129,8 @@ All endpoints are under `/api/`. Everything except register, token and token ref
 
 | Endpoint | Methods | Purpose |
 |---|---|---|
-| `auth/register/` | POST | Create an account |
-| `auth/token/` | POST | Log in with username and password; returns access and refresh tokens |
+| `auth/register/` | POST | Create an account. Limited to 10 an hour per IP (429 beyond). |
+| `auth/token/` | POST | Log in with username and password; returns access and refresh tokens. Limited to 10 attempts a minute per IP (429 beyond). |
 | `auth/token/refresh/` | POST | Get a new access token (the refresh token is rotated) |
 | `auth/logout/` | POST | Blacklist a refresh token |
 | `auth/profile/` | GET, PATCH | The logged-in user |
@@ -190,6 +192,12 @@ docker compose exec backend python manage.py createsuperuser
 
 **Updating**
 
+Take a backup first (see Backups below), so there is a restore point from before any new migrations:
+
+```bash
+scripts/backup-db.sh
+```
+
 ```bash
 git pull
 ```
@@ -206,15 +214,80 @@ New migrations run automatically when the backend starts. Your data stays in the
 docker compose logs -f backend
 ```
 
-**Backups.** The database lives in a Docker volume on the server. Back it up regularly, for example:
+Server errors (500) are logged here with their full traceback, and every request appears in gunicorn's access log. Each container keeps at most 30 MB of logs (3 files of 10 MB), so they can't fill the disk.
 
-```bash
-docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" flowpay' > flowpay-backup.sql
-```
-
-Do not run `docker compose down -v`: `-v` deletes the volumes, including the database.
+**Login limits.** Each IP address gets 10 login attempts a minute and 10 sign-ups an hour; beyond that the API answers 429 and the form shows how long to wait. Counts are kept per gunicorn worker, so with the default 3 workers an address can get up to 3 times these numbers.
 
 **Trying it locally without a domain:** set `SITE_ADDRESS=:80`, `ALLOWED_HOSTS=localhost`, `CSRF_TRUSTED_ORIGINS=http://localhost` and `USE_HTTPS=False`, then open `http://localhost`. CI runs the stack this way on every pull request.
+
+### Backups
+
+The database lives in the `db-data` Docker volume on the server. Do not run `docker compose down -v`: `-v` deletes the volumes, including the database.
+
+**Back up:**
+
+```bash
+scripts/backup-db.sh
+```
+
+This writes `~/flowpay-backups/flowpay-<date>-<time>.sql` (pass another folder as the first argument), checks the dump completed, and keeps the newest 14. Keep backups outside the repository folder; `.gitignore` excludes `*.sql` in case one lands there.
+
+**Daily, automatically:** add this line with `crontab -e` (use the real path to your clone):
+
+```
+0 3 * * * /home/you/flowpay/scripts/backup-db.sh >> /home/you/flowpay-backups/backup.log 2>&1
+```
+
+**Keep a copy off the server.** A backup on the same server is lost with the server. For example, from your own computer:
+
+```bash
+scp 'you@your-server:flowpay-backups/flowpay-*.sql' .
+```
+
+**Restore** (replaces the current data with the backup's). Stop the backend so nothing writes during the restore, load the file, then start it again:
+
+```bash
+docker compose stop backend
+```
+
+```bash
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root "$MYSQL_DATABASE"' < ~/flowpay-backups/flowpay-YYYY-MM-DD-HHMMSS.sql
+```
+
+```bash
+docker compose start backend
+```
+
+Run these in a Linux or macOS shell, or Git Bash/WSL on Windows. PowerShell's `<` and `>` change the file's encoding and break the dump.
+
+### Changing a database password
+
+MySQL reads `DB_PASSWORD` and `MYSQL_ROOT_PASSWORD` only when the `db-data` volume is first created. Editing them in `.env` afterwards does not change MySQL's passwords; the backend then can't connect. To change one:
+
+1. Open a MySQL prompt (it asks for the current root password):
+
+   ```bash
+   docker compose exec db mysql -u root -p
+   ```
+
+2. Run the matching statement with the new password (`flowpay` is `DB_USER`, if you changed it):
+
+   ```sql
+   ALTER USER 'flowpay'@'%' IDENTIFIED BY 'new-password';
+   ```
+
+   For the root password, change both root accounts:
+
+   ```sql
+   ALTER USER 'root'@'%' IDENTIFIED BY 'new-password';
+   ALTER USER 'root'@'localhost' IDENTIFIED BY 'new-password';
+   ```
+
+3. Put the same new value in `.env`, then apply it:
+
+   ```bash
+   docker compose up -d
+   ```
 
 ## Troubleshooting
 

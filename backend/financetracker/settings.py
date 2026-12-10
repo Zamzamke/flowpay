@@ -174,6 +174,21 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    # Per-IP limits for the endpoints anyone can call without a token
+    # (applied by those views, see users/views.py). A blocked request gets
+    # 429 with the wait in seconds. The counts live in Django's default cache,
+    # which is per process: with gunicorn's 3 workers an IP gets up to 3x
+    # these numbers before every worker blocks it. Still enough to stop
+    # password guessing at speed.
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/minute',
+        'register': '10/hour',
+    },
+    # Caddy is the one proxy in front of Django, and it replaces any
+    # X-Forwarded-For a client sends with the client's real address, so the
+    # last entry is the address to throttle on. Without a proxy (development)
+    # the header is absent and DRF uses the connection's address.
+    'NUM_PROXIES': 1,
 }
 
 SIMPLE_JWT = {
@@ -211,3 +226,24 @@ if USE_HTTPS:
 # Full origins (e.g. https://flowpay.example.com) trusted for the admin's
 # CSRF check when they differ from the request's own host.
 CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
+
+# ---- Logging -----------------------------------------------------------------
+# Django's default sends a crash's traceback only by email to ADMINS (not set
+# here), so with DEBUG=False a 500 error would leave no trace. This writes
+# server errors (5xx, with the traceback) to stderr, which Docker keeps:
+#   docker compose logs backend
+# 4xx responses are not logged; gunicorn's access log already lists every
+# request with its status.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'plain': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'},
+    },
+    'handlers': {
+        'stderr': {'class': 'logging.StreamHandler', 'formatter': 'plain'},
+    },
+    'loggers': {
+        'django.request': {'handlers': ['stderr'], 'level': 'ERROR', 'propagate': False},
+    },
+}
