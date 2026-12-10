@@ -29,8 +29,9 @@ COPY . .
 RUN SECRET_KEY=collectstatic-placeholder python manage.py collectstatic --noinput \
     && python -c "import MySQLdb"
 
-# Never run as root.
-RUN useradd --system --no-create-home flowpay
+# Never run as root. The user gets a home folder because gunicorn writes its
+# control socket there.
+RUN useradd --system --create-home flowpay
 USER flowpay
 
 EXPOSE 8000
