@@ -1,2 +1,9 @@
 # Deployment secrets (see .env.deploy.example). Never commit.
 .env
+.env.*
+!.env.deploy.example
+!.env.example
+
+# Database backups hold every user's data. Keep them out of the repository.
+*.sql
+backups/

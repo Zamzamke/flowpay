@@ -1,6 +1,8 @@
+import logging
 import secrets
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -16,6 +18,10 @@ STRONG_PASSWORD = secrets.token_urlsafe(16) + 'Aa1!'
 
 class RegisterTests(APITestCase):
     url = reverse('register')
+
+    def setUp(self):
+        # Throttle counts live in the cache, which outlives a single test.
+        cache.clear()
 
     def register(self, **overrides):
         data = {'username': 'alice', 'email': 'alice@example.com', 'password': STRONG_PASSWORD}
@@ -64,6 +70,7 @@ class RegisterTests(APITestCase):
 
 class TokenTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.user = User.objects.create_user('alice', 'alice@example.com', STRONG_PASSWORD)
 
     def login(self, password=STRONG_PASSWORD):
@@ -126,3 +133,73 @@ class ProfileTests(APITestCase):
     def test_invalid_token_rejected(self):
         self.client.credentials(HTTP_AUTHORIZATION='Bearer not-a-real-token')
         self.assertEqual(self.client.get(self.url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class ThrottleTests(APITestCase):
+    """Login and sign-up are limited per IP: 10 a minute and 10 an hour."""
+
+    def setUp(self):
+        cache.clear()
+        User.objects.create_user('alice', 'alice@example.com', STRONG_PASSWORD)
+
+    def login(self, password='wrong-password', **extra):
+        return self.client.post(
+            reverse('token_obtain_pair'),
+            {'username': 'alice', 'password': password},
+            format='json',
+            **extra,
+        )
+
+    def test_login_is_blocked_after_ten_attempts(self):
+        for _ in range(10):
+            self.assertEqual(self.login().status_code, status.HTTP_401_UNAUTHORIZED)
+        response = self.login()
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn('detail', response.data)
+        # Blocked even with the right password: the limit is on attempts.
+        self.assertEqual(
+            self.login(STRONG_PASSWORD).status_code, status.HTTP_429_TOO_MANY_REQUESTS
+        )
+
+    def test_limit_is_per_client_address(self):
+        # Behind Caddy, the client's address is the last X-Forwarded-For entry.
+        for _ in range(10):
+            self.login(HTTP_X_FORWARDED_FOR='203.0.113.1')
+        blocked = self.login(HTTP_X_FORWARDED_FOR='203.0.113.1')
+        self.assertEqual(blocked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        other = self.login(STRONG_PASSWORD, HTTP_X_FORWARDED_FOR='203.0.113.2')
+        self.assertEqual(other.status_code, status.HTTP_200_OK)
+
+    def test_register_is_blocked_after_ten_signups(self):
+        url = reverse('register')
+        for i in range(10):
+            response = self.client.post(
+                url,
+                {'username': f'user{i}', 'email': f'user{i}@example.com', 'password': STRONG_PASSWORD},
+                format='json',
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        response = self.client.post(
+            url,
+            {'username': 'user10', 'email': 'user10@example.com', 'password': STRONG_PASSWORD},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertFalse(User.objects.filter(username='user10').exists())
+
+    def test_token_refresh_is_not_throttled(self):
+        refresh = self.login(STRONG_PASSWORD).data['refresh']
+        for _ in range(12):
+            response = self.client.post(reverse('token_refresh'), {'refresh': refresh}, format='json')
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            refresh = response.data['refresh']
+
+
+class ErrorLoggingTests(APITestCase):
+    """With DEBUG=False, server errors must still reach the container logs."""
+
+    def test_server_errors_are_written_to_stderr(self):
+        logger = logging.getLogger('django.request')
+        self.assertEqual(logger.level, logging.ERROR)
+        self.assertFalse(logger.propagate)
+        self.assertTrue(any(type(h) is logging.StreamHandler for h in logger.handlers))
