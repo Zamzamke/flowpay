@@ -1,19 +1,41 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { googleSignInEnabled } from '../auth/google'
 import { useAuth } from '../auth/useAuth'
 import { FormField } from '../components/FormField'
+import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { Logo } from '../components/Logo'
 import { parseApiError } from '../utils/errors'
 
 const EMPTY = { username: '', email: '', password: '', confirmPassword: '' }
 
 export function RegisterPage() {
-  const { register } = useAuth()
+  const { register, loginWithGoogle } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({ form: null, fields: {} })
   const [submitting, setSubmitting] = useState(false)
+
+  function setGoogleError(message) {
+    setErrors({ form: message, fields: {} })
+  }
+
+  // Google sign-up needs no username or password: the server makes them.
+  async function handleGoogle(credential) {
+    setSubmitting(true)
+    setErrors({ form: null, fields: {} })
+    try {
+      await loginWithGoogle(credential)
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      setErrors({
+        form: parseApiError(err, 'Could not sign up with Google. Please try again.').form,
+        fields: {},
+      })
+      setSubmitting(false)
+    }
+  }
 
   function handleChange(event) {
     setForm({ ...form, [event.target.name]: event.target.value })
@@ -49,6 +71,14 @@ export function RegisterPage() {
           <p className="form-error" role="alert">
             {errors.form}
           </p>
+        )}
+        {googleSignInEnabled && (
+          <>
+            <GoogleSignInButton text="signup_with" onCredential={handleGoogle} onError={setGoogleError} />
+            <p className="auth-divider">
+              <span>or</span>
+            </p>
+          </>
         )}
         <FormField
           label="Username"

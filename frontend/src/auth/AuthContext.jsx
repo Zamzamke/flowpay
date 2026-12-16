@@ -5,7 +5,7 @@ import { refreshAccessToken, setSessionExpiredHandler } from '../api/client'
 import { tokens } from '../api/tokens'
 import { AuthContext } from './context'
 
-// Holds who is logged in and exposes login / register / logout.
+// Holds who is logged in and exposes login / loginWithGoogle / register / logout.
 //
 // status is 'loading' while an existing session is restored on page load,
 // then 'authenticated' or 'anonymous'.
@@ -57,6 +57,14 @@ export function AuthProvider({ children }) {
     setStatus('authenticated')
   }, [])
 
+  // Signs up or logs in, whichever the Google account needs.
+  const loginWithGoogle = useCallback(async (credential) => {
+    await authApi.loginWithGoogle(credential)
+    const profile = await authApi.getProfile()
+    setUser(profile)
+    setStatus('authenticated')
+  }, [])
+
   const register = useCallback(
     async ({ username, email, password }) => {
       await authApi.register({ username, email, password })
@@ -72,8 +80,8 @@ export function AuthProvider({ children }) {
   }, [endSession])
 
   const value = useMemo(
-    () => ({ user, status, login, register, logout }),
-    [user, status, login, register, logout],
+    () => ({ user, status, login, loginWithGoogle, register, logout }),
+    [user, status, login, loginWithGoogle, register, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

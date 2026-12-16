@@ -56,12 +56,16 @@ services:
       DB_HOST: db
       DB_PORT: "3306"
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       db:
         condition: service_healthy
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     logging: *logging
     environment:

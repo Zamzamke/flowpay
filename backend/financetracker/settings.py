@@ -202,6 +202,11 @@ SIMPLE_JWT = {
     'UPDATE_LAST_LOGIN': True,
 }
 
+# OAuth client ID from Google Cloud Console (APIs & Services > Credentials,
+# type "Web application"). Not a secret: the browser gets the same value as
+# VITE_GOOGLE_CLIENT_ID. Empty turns Google sign-in off.
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
+
 # Browser origins (the React app) allowed to call the API.
 CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS')
 

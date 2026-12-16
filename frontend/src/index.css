@@ -192,6 +192,29 @@ button:disabled {
   margin-top: var(--space-2);
 }
 
+.google-button {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+/* A line either side of "or", between the Google button and the form. */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--color-border);
+}
+
 .auth-switch {
   margin: var(--space-4) 0 0;
   text-align: center;

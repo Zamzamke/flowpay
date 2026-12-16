@@ -6,6 +6,14 @@ export async function login(username, password) {
   tokens.set({ access: data.access, refresh: data.refresh })
 }
 
+// Sign up or log in with the ID token from Google's sign-in button.
+// Returns true when the server created a new account.
+export async function loginWithGoogle(credential) {
+  const { data } = await api.post('/auth/google/', { credential })
+  tokens.set({ access: data.access, refresh: data.refresh })
+  return data.created
+}
+
 export async function register({ username, email, password }) {
   const { data } = await api.post('/auth/register/', { username, email, password })
   return data
