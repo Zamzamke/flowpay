@@ -1,8 +1,10 @@
 import logging
 import secrets
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -203,3 +205,102 @@ class ErrorLoggingTests(APITestCase):
         self.assertEqual(logger.level, logging.ERROR)
         self.assertFalse(logger.propagate)
         self.assertTrue(any(type(h) is logging.StreamHandler for h in logger.handlers))
+
+
+@override_settings(GOOGLE_CLIENT_ID='test-client-id.apps.googleusercontent.com')
+class GoogleLoginTests(APITestCase):
+    """POST /api/auth/google/ with Google's token check mocked out."""
+
+    url = reverse('google_login')
+
+    def setUp(self):
+        cache.clear()
+
+    def claims(self, **overrides):
+        claims = {
+            'sub': '1234567890',
+            'email': 'Carol@Example.com',
+            'email_verified': True,
+            'given_name': 'Carol',
+            'family_name': 'Diaz',
+        }
+        claims.update(overrides)
+        return claims
+
+    def post(self, claims=None, error=None):
+        with patch('users.google.id_token.verify_oauth2_token') as verify:
+            if error:
+                verify.side_effect = error
+            else:
+                verify.return_value = claims or self.claims()
+            response = self.client.post(self.url, {'credential': 'a.b.c'}, format='json')
+        return response, verify
+
+    def test_new_google_user_is_created_and_logged_in(self):
+        response, verify = self.post()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data['created'])
+        # The token is checked against our client ID, not any audience.
+        self.assertEqual(
+            verify.call_args.kwargs['audience'], 'test-client-id.apps.googleusercontent.com'
+        )
+        user = User.objects.get(google_sub='1234567890')
+        self.assertEqual(user.email, 'carol@example.com')
+        self.assertEqual(user.username, 'carol')
+        self.assertEqual((user.first_name, user.last_name), ('Carol', 'Diaz'))
+        self.assertFalse(user.has_usable_password())
+        self.assertIsNotNone(user.last_login)
+
+        # The returned access token works on a protected endpoint.
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+        profile = self.client.get(reverse('profile'))
+        self.assertEqual(profile.data['email'], 'carol@example.com')
+
+    def test_returning_google_user_logs_in(self):
+        self.post()
+        # Same Google ID, even with a changed email: the same account.
+        response, _ = self.post(self.claims(email='carol.new@example.com'))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data['created'])
+        self.assertIn('refresh', response.data)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_username_taken_gets_a_number(self):
+        User.objects.create_user('carol', 'someone@example.com', STRONG_PASSWORD)
+        response, _ = self.post()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(User.objects.get(google_sub='1234567890').username, 'carol2')
+
+    def test_existing_password_account_email_is_not_linked(self):
+        User.objects.create_user('carol', 'carol@example.com', STRONG_PASSWORD)
+        response, _ = self.post()
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertNotIn('access', response.data)
+        self.assertIsNone(User.objects.get(username='carol').google_sub)
+
+    def test_invalid_token_rejected(self):
+        response, _ = self.post(error=ValueError('Wrong audience'))
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(User.objects.exists())
+
+    def test_unverified_email_rejected(self):
+        response, _ = self.post(self.claims(email_verified=False))
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(User.objects.exists())
+
+    def test_disabled_account_rejected(self):
+        self.post()
+        User.objects.filter(google_sub='1234567890').update(is_active=False)
+        response, _ = self.post()
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertNotIn('access', response.data)
+
+    def test_missing_credential_rejected(self):
+        response = self.client.post(self.url, {}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(GOOGLE_CLIENT_ID='')
+    def test_off_when_no_client_id(self):
+        response, verify = self.post()
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        verify.assert_not_called()

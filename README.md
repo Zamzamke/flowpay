@@ -100,6 +100,16 @@ npm run dev
 
 Open http://localhost:5173 and register an account.
 
+### 5. Optional: sign in with Google
+
+Without this, the Google button is hidden and everything else works.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client ID of type **Web application**.
+2. Under **Authorized JavaScript origins**, add `http://localhost:5173` and `http://localhost`. (For production, add `https://<your domain>`.)
+3. Put the client ID in `backend/.env` as `GOOGLE_CLIENT_ID` and in `frontend/.env` as `VITE_GOOGLE_CLIENT_ID`, then restart both servers.
+
+The client ID is public, not a secret. A Google account signs up on its first sign-in and gets a username from its email. If the email already belongs to a password account, Google sign-in is refused, and the user logs in with their password.
+
 In development, the Vite server forwards `/api` requests to Django on port 8000, so no CORS setup is needed. To call the API from another origin, add that origin to `CORS_ALLOWED_ORIGINS` in `backend/.env`.
 
 ## Running the checks
@@ -125,12 +135,13 @@ npm run build
 
 ## API overview
 
-All endpoints are under `/api/`. Everything except register, token and token refresh needs an `Authorization: Bearer <access token>` header.
+All endpoints are under `/api/`. Everything except register, token, token refresh and google needs an `Authorization: Bearer <access token>` header.
 
 | Endpoint | Methods | Purpose |
 |---|---|---|
 | `auth/register/` | POST | Create an account. Limited to 10 an hour per IP (429 beyond). |
 | `auth/token/` | POST | Log in with username and password; returns access and refresh tokens. Limited to 10 attempts a minute per IP (429 beyond). |
+| `auth/google/` | POST | Sign up or log in with the ID token (`credential`) from Google's sign-in button; returns access and refresh tokens (201 for a new account). 409 if the email belongs to a password account. Shares the login limit. |
 | `auth/token/refresh/` | POST | Get a new access token (the refresh token is rotated) |
 | `auth/logout/` | POST | Blacklist a refresh token |
 | `auth/profile/` | GET, PATCH | The logged-in user |
